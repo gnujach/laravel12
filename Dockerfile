@@ -1,29 +1,27 @@
 # =========================================
-# Stage 1 - Composer (instala vendor)
+# Stage 1 - Composer
 # =========================================
 FROM composer:2 AS composer_builder
 
 WORKDIR /app
 
-COPY composer.json composer.lock ./
-RUN composer install --no-dev --prefer-dist --no-interaction --no-progress
-
+# Copiar TODO el proyecto primero
 COPY . .
+
+# Ahora sí instalar dependencias
+RUN composer install --no-dev --prefer-dist --no-interaction --no-progress
 
 
 # =========================================
-# Stage 2 - Node (compila assets)
+# Stage 2 - Node
 # =========================================
 FROM node:20-alpine AS node_builder
 
 WORKDIR /app
 
-# Copiar todo incluyendo vendor
 COPY --from=composer_builder /app /app
 
-COPY package*.json ./
 RUN npm ci
-
 RUN cp .env.example .env
 RUN npm run build
 
@@ -34,11 +32,10 @@ RUN npm run build
 FROM php:8.3-fpm-alpine
 
 RUN apk add --no-cache \
-    bash \
-    sqlite \
-    sqlite-dev \
     nginx \
     supervisor \
+    sqlite \
+    sqlite-dev \
     libzip-dev \
     oniguruma-dev \
     icu-dev
@@ -53,12 +50,10 @@ RUN docker-php-ext-install \
 
 WORKDIR /var/www
 
-# Copiar aplicación completa ya construida
 COPY --from=node_builder /app /var/www
 
-RUN chown -R www-data:www-data storage bootstrap/cache database
-
 RUN touch database/database.sqlite
+RUN chown -R www-data:www-data storage bootstrap/cache database
 
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/supervisord.conf /etc/supervisord.conf
